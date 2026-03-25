@@ -1,0 +1,507 @@
+-- ==========================================================
+-- MIMIC HUB v6.4: ARCHITECT EDITION (FIXED)
+-- Автор: Твой подельник Бин
+-- ==========================================================
+
+-- [БЛОК 1: ПЕРЕМЕННЫЕ И СЕРВИСЫ]
+local Players = game:GetService("Players")
+local LP      = Players.LocalPlayer
+local RS      = game:GetService("RunService")
+local UIS     = game:GetService("UserInputService")
+local Mouse   = LP:GetMouse()
+
+
+local state = {   
+    espMenuOpen = false,
+    espNames = false,
+    espDist = false,
+    espBoxes = false, 
+    noclip = false, 
+    flying = false,
+    playerFlying = false, -- НОВОЕ: Состояние полета игрока
+    frozen = false, 
+    safes = false, 
+    flySpeed = 100,
+    playerFlySpeed = 50 -- НОВОЕ: Скорость полета игрока
+}
+
+-- [БЛОК 2: ГРАФИЧЕСКИЙ ИНТЕРФЕЙС (GUI)]
+local ScreenGui = Instance.new("ScreenGui", LP:WaitForChild("PlayerGui"))
+ScreenGui.Name = "MimicHub_v1.0"
+ScreenGui.ResetOnSpawn = false
+
+local Main = Instance.new("Frame", ScreenGui)
+Main.Size = UDim2.new(0, 320, 0, 650)
+Main.Position = UDim2.new(0.5, -160, 0.5, -325)
+Main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Main.Active = true; Main.Draggable = true
+Instance.new("UICorner", Main)
+
+local Title = Instance.new("TextLabel", Main)
+Title.Size = UDim2.new(1, 0, 0, 45); Title.Text = "MIMIC HUB v1.1 [FIXED]"; Title.TextColor3 = Color3.fromRGB(0, 255, 150); Title.Font = Enum.Font.GothamBold; Title.TextSize = 18; Title.BackgroundTransparency = 1
+
+local StatusLabel = Instance.new("TextLabel", Main)
+StatusLabel.Size = UDim2.new(1, 0, 0, 20)
+StatusLabel.Position = UDim2.new(0, 0, 1, -25) -- В самом низу панели
+StatusLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+StatusLabel.Text = "SPOOFER: READY"
+StatusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 10
+Instance.new("UICorner", StatusLabel)
+
+local function CreateBtn(text, pos, color, callback)
+    local b = Instance.new("TextButton", Main); b.Size = UDim2.new(0, 280, 0, 35); b.Position = pos; b.BackgroundColor3 = color; b.TextColor3 = Color3.fromRGB(255, 255, 255); b.Text = text; b.Font = Enum.Font.GothamBold; b.TextSize = 11; Instance.new("UICorner", b); b.MouseButton1Click:Connect(callback)
+end
+
+local SpeedInput = Instance.new("TextBox", Main)
+SpeedInput.Size = UDim2.new(0, 280, 0, 30); SpeedInput.Position = UDim2.new(0, 20, 0, 230); SpeedInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30); SpeedInput.Text = "FLY SPEED: 100"; SpeedInput.TextColor3 = Color3.fromRGB(0, 255, 150); Instance.new("UICorner", SpeedInput)
+SpeedInput.FocusLost:Connect(function()
+    local val = tonumber(SpeedInput.Text:match("%d+"))
+    if val then state.flySpeed = val; state.playerFlySpeed = val; SpeedInput.Text = "FLY SPEED: "..val end
+end)
+
+-- [БЛОК 3: ЛОГИЧЕСКИЕ ФУНКЦИИ]
+local function OpenESPMenu()
+    local targetGui = ScreenGui
+    local existingMenu = targetGui:FindFirstChild("ESPMenuFrame")
+    
+    if existingMenu then 
+        existingMenu:Destroy()
+        state.espMenuOpen = false -- Меню закрыто
+        return 
+    end
+
+    state.espMenuOpen = true -- Меню открыто
+    local Menu = Instance.new("Frame", targetGui)
+    Menu.Name = "ESPMenuFrame"
+    Menu.Size = UDim2.new(0, 180, 0, 130)
+    Menu.Position = UDim2.new(0.5, -350, 0.5, -65)
+    Menu.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    Instance.new("UICorner", Menu)
+
+    local function CreateESPBtn(text, pos, stateKey, num)
+        local btn = Instance.new("TextButton", Menu)
+        btn.Name = "Btn" .. num -- Даем имя для поиска
+        btn.Size = UDim2.new(1, -10, 0, 30)
+        btn.Position = UDim2.new(0, 5, 0, pos)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 12
+        btn.Text = num .. ". " .. text .. (state[stateKey] and " [ВКЛ]" or " [ВЫКЛ]")
+        btn.BackgroundColor3 = state[stateKey] and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        btn.TextColor3 = Color3.new(1,1,1)
+        Instance.new("UICorner", btn)
+
+        -- Оставляем возможность кликать мышкой
+        btn.MouseButton1Click:Connect(function()
+            state[stateKey] = not state[stateKey]
+            btn.Text = num .. ". " .. text .. (state[stateKey] and " [ВКЛ]" or " [ВЫКЛ]")
+            btn.BackgroundColor3 = state[stateKey] and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50)
+        end)
+    end
+
+    CreateESPBtn("ИМЕНА", 10, "espNames", "1")
+    CreateESPBtn("ДИСТАНЦИЯ", 45, "espDist", "2")
+    CreateESPBtn("КВАДРАТЫ", 80, "espBoxes", "3")
+end
+
+local function OpenPlayerList()
+    if ScreenGui:FindFirstChild("PlayerListFrame") then ScreenGui.PlayerListFrame:Destroy(); return end
+    local ListFrame = Instance.new("ScrollingFrame", ScreenGui)
+    ListFrame.Name = "PlayerListFrame"; ListFrame.Size = UDim2.new(0, 220, 0, 300); ListFrame.Position = UDim2.new(0.5, 170, 0.5, -150); ListFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20); ListFrame.CanvasSize = UDim2.new(0, 0, 0, #Players:GetPlayers() * 45); Instance.new("UICorner", ListFrame)
+
+    for i, p in pairs(Players:GetPlayers()) do
+        if p ~= LP then
+            local pFrame = Instance.new("Frame", ListFrame); pFrame.Size = UDim2.new(1, -10, 0, 40); pFrame.Position = UDim2.new(0, 5, 0, (i-1)*45); pFrame.BackgroundTransparency = 1
+            local pName = Instance.new("TextLabel", pFrame); pName.Size = UDim2.new(1, 0, 0, 20); pName.Text = p.Name; pName.TextColor3 = Color3.new(1,1,1); pName.BackgroundTransparency = 1; pName.Font = Enum.Font.GothamBold; pName.TextSize = 10
+            local tpBtn = Instance.new("TextButton", pFrame); tpBtn.Size = UDim2.new(0, 45, 0, 15); tpBtn.Position = UDim2.new(0, 5, 0, 22); tpBtn.Text = "TP"; tpBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0); tpBtn.TextColor3 = Color3.new(1,1,1); tpBtn.MouseButton1Click:Connect(function() TeleportToPlayer(p.Name) end)
+            local watchBtn = Instance.new("TextButton", pFrame); watchBtn.Size = UDim2.new(0, 55, 0, 15); watchBtn.Position = UDim2.new(0, 55, 0, 22); watchBtn.Text = "WATCH"; watchBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0); watchBtn.TextColor3 = Color3.new(1,1,1); watchBtn.MouseButton1Click:Connect(function() WatchPlayer(p.Name) end)
+        end
+    end
+end
+
+function TeleportToPlayer(targetName)
+    local target = Players:FindFirstChild(targetName)
+    if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        LP.Character.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0)
+    end
+end
+
+function WatchPlayer(targetName)
+    local target = Players:FindFirstChild(targetName)
+    local cam = workspace.CurrentCamera
+    if target and target.Character and target.Character:FindFirstChild("Humanoid") then
+        cam.CameraSubject = (cam.CameraSubject == target.Character.Humanoid) and LP.Character.Humanoid or target.Character.Humanoid
+    end
+end
+
+local function ToggleNoclip()
+    state.noclip = not state.noclip
+    
+    if not state.noclip and LP.Character then
+        local char = LP.Character
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+
+        -- 1. Мгновенно выталкиваем персонажа чуть выше, чтобы не застрял в полу
+        if hrp then
+            hrp.CFrame = hrp.CFrame * CFrame.new(0, 0.1, 0)
+        end
+
+        -- 2. Возвращаем коллизию только основным частям
+        for _, v in pairs(char:GetDescendants()) do
+            if v:IsA("BasePart") then
+                -- Включаем коллизию ТОЛЬКО для торса и корня, чтобы ноги не дергались
+                if v.Name == "HumanoidRootPart" or v.Name:find("Torso") then
+                    v.CanCollide = true
+                end
+            end
+        end
+
+        -- 3. Сбрасываем состояние физики, чтобы убрать тряску камеры
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+    end
+    print("Noclip: " .. (state.noclip and "ВКЛ" or "ВЫКЛ"))
+end
+
+function ToggleSafes()
+    state.safes = not state.safes
+    if state.safes then
+        for _, v in pairs(workspace:GetDescendants()) do
+            local name = v.Name:lower()
+            if (name:find("safe") or name:find("vault") or v:FindFirstChildOfClass("ProximityPrompt")) and not v:FindFirstChild("MimicH") then
+                local h = Instance.new("Highlight", v); h.Name = "MimicH"; h.FillColor = Color3.fromRGB(255, 215, 0); h.OutlineColor = Color3.new(1, 1, 1)
+            end
+        end
+    else
+        for _, v in pairs(workspace:GetDescendants()) do
+            if v:FindFirstChild("MimicH") then v.MimicH:Destroy() end
+        end
+    end
+end
+
+local function DoFreeze()
+    local seat = LP.Character.Humanoid.SeatPart
+    if seat and seat:IsA("VehicleSeat") then
+        state.frozen = not state.frozen
+        for _, p in pairs(seat.Parent:GetDescendants()) do if p:IsA("BasePart") then p.Anchored = state.frozen end end
+    end
+end
+
+-- НОВОЕ: Функция полета игрока
+local function TogglePlayerFly()
+    state.playerFlying = not state.playerFlying
+    
+    if state.playerFlying then
+        local hrp = LP.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        
+        -- Создаем BodyVelocity и BodyGyro для полета
+        local bv = Instance.new("BodyVelocity", hrp)
+        bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        bv.Velocity = Vector3.new(0, 0, 0)
+        bv.Name = "PlayerFlyVelocity"
+        
+        local bg = Instance.new("BodyGyro", hrp)
+        bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        bg.CFrame = hrp.CFrame
+        bg.Name = "PlayerFlyGyro"
+        
+        -- Запускаем цикл управления полетом
+        task.spawn(function()
+            while state.playerFlying and hrp and hrp.Parent do
+                local cam = workspace.CurrentCamera
+                local moveDir = Vector3.new(0, 0, 0)
+                
+                -- WASD управление
+                if UIS:IsKeyDown(Enum.KeyCode.W) then
+                    moveDir = moveDir + cam.CFrame.LookVector
+                end
+                if UIS:IsKeyDown(Enum.KeyCode.S) then
+                    moveDir = moveDir - cam.CFrame.LookVector
+                end
+                if UIS:IsKeyDown(Enum.KeyCode.A) then
+                    moveDir = moveDir - cam.CFrame.RightVector
+                end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then
+                    moveDir = moveDir + cam.CFrame.RightVector
+                end
+                
+                -- Space вверх, LeftShift вниз
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then
+                    moveDir = moveDir + Vector3.new(0, 1, 0)
+                end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then
+                    moveDir = moveDir - Vector3.new(0, 1, 0)
+                end
+                
+                bv.Velocity = moveDir * state.playerFlySpeed
+                bg.CFrame = cam.CFrame
+                
+                RS.Heartbeat:Wait()
+            end
+            
+            -- Очистка при выключении
+            if hrp:FindFirstChild("PlayerFlyVelocity") then
+                hrp.PlayerFlyVelocity:Destroy()
+            end
+            if hrp:FindFirstChild("PlayerFlyGyro") then
+                hrp.PlayerFlyGyro:Destroy()
+            end
+        end)
+        
+        print("Player Fly: ВКЛ")
+    else
+        -- Выключение - удаляем компоненты
+        local hrp = LP.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if hrp:FindFirstChild("PlayerFlyVelocity") then
+                hrp.PlayerFlyVelocity:Destroy()
+            end
+            if hrp:FindFirstChild("PlayerFlyGyro") then
+                hrp.PlayerFlyGyro:Destroy()
+            end
+        end
+        print("Player Fly: ВЫКЛ")
+    end
+end
+
+local function ToggleCarFly()
+    local seat = LP.Character.Humanoid.SeatPart
+    if seat and seat:IsA("VehicleSeat") then
+        state.flying = not state.flying
+        if state.flying then
+            local bv = Instance.new("BodyVelocity", seat); bv.MaxForce = Vector3.new(9e9, 9e9, 9e9); bv.Name = "MimicFly"
+            local bg = Instance.new("BodyGyro", seat); bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9); bg.Name = "MimicGyro"
+            task.spawn(function()
+                while state.flying and seat.Parent do
+                    bv.Velocity = workspace.CurrentCamera.CFrame.LookVector * state.flySpeed
+                    bg.CFrame = workspace.CurrentCamera.CFrame; RS.Heartbeat:Wait()
+                end
+                if seat:FindFirstChild("MimicFly") then seat.MimicFly:Destroy() end
+                if seat:FindFirstChild("MimicGyro") then seat.MimicGyro:Destroy() end
+            end)
+        end
+    end
+end
+-- [НОВЫЙ БЛОК: BROOKHAVEN ANTI-ADMIN & SPOOFER]
+local function ApplySignMask(obj)
+    StatusLabel.Text = "SPOOFER: PROCESSING..."
+    StatusLabel.TextColor3 = Color3.fromRGB(255, 165, 0) -- Оранжевый (в процессе)
+    
+    task.wait(0.8) -- Увеличила задержку для надежности
+    
+    local success = false
+    
+    -- Пытаемся затереть данные
+    pcall(function()
+        local owner = obj:FindFirstChild("Owner") or obj:FindFirstChild("CreatorID")
+        if owner then owner:Destroy() end
+        
+        obj:SetAttribute("Owner", "Anonymous")
+        obj:SetAttribute("UserId", 0)
+        obj:SetAttribute("CreatorName", "System")
+        success = true
+    end)
+    
+    if success then
+        StatusLabel.Text = "SPOOFER: MASK APPLIED!"
+        StatusLabel.TextColor3 = Color3.fromRGB(0, 255, 0) -- Зеленый (успех)
+        task.delay(3, function() 
+            StatusLabel.Text = "SPOOFER: READY" 
+            StatusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+        end)
+    else
+        StatusLabel.Text = "SPOOFER: ERROR"
+        StatusLabel.TextColor3 = Color3.fromRGB(255, 0, 0) -- Красный (ошибка)
+    end
+end
+
+-- Авто-маскировка при установке любого объекта
+workspace.DescendantAdded:Connect(function(item)
+    -- Проверяем, что это табличка или постер из Brookhaven
+    if item.Name:find("Sign") or item.Name:find("Poster") or item:FindFirstChild("SurfaceGui") then
+        ApplySignMask(item)
+    end
+end)
+
+-- [БЛОК 4: ПРИВЯЗКА КНОПОК]
+CreateBtn("ESP SETTINGS [U]", UDim2.new(0, 20, 0, 50), Color3.fromRGB(40, 40, 40), OpenESPMenu)
+CreateBtn("NOCLIP / ANTI-BAN [N]", UDim2.new(0, 20, 0, 95), Color3.fromRGB(200, 0, 0), ToggleNoclip)
+CreateBtn("SAFE FINDER [Y]", UDim2.new(0, 20, 0, 140), Color3.fromRGB(40, 40, 40), ToggleSafes)
+CreateBtn("PLAYER FLY [R]", UDim2.new(0, 20, 0, 185), Color3.fromRGB(0, 150, 200), TogglePlayerFly) -- НОВАЯ КНОПКА
+CreateBtn("CAR FLY [E]", UDim2.new(0, 20, 0, 270), Color3.fromRGB(0, 100, 200), ToggleCarFly)
+CreateBtn("FREEZE CAR [Z]", UDim2.new(0, 20, 0, 315), Color3.fromRGB(150, 0, 50), DoFreeze)
+CreateBtn("DELETE OBJECT [X]", UDim2.new(0, 20, 0, 395), Color3.fromRGB(60, 0, 0), function() if Mouse.Target then Mouse.Target:Destroy() end end)
+CreateBtn("TP TO SPAWN [P]", UDim2.new(0, 20, 0, 440), Color3.fromRGB(40, 40, 40), function() if LP.Character then LP.Character.HumanoidRootPart.CFrame = CFrame.new(-45, 18, 50) end end)
+CreateBtn("TP TO MOUSE [CTRL + LMB]", UDim2.new(0, 20, 0, 485), Color3.fromRGB(0, 60, 0), function() if LP.Character then LP.Character.HumanoidRootPart.CFrame = Mouse.Hit * CFrame.new(0, 3, 0) end end)
+CreateBtn("PLAYER LIST / TP [RightAlt]", UDim2.new(0, 20, 0, 530), Color3.fromRGB(80, 0, 150), OpenPlayerList)
+CreateBtn("ВАШ ФОН", UDim2.new(0, 20, 0, 575), Color3.fromRGB(100, 0, 100), function()
+    -- НОВАЯ ФУНКЦИЯ: Выбор фона
+    local success, assetId = pcall(function()
+        return game:GetService("AssetService"):PromptImportAnimationClipFromVideoAsync(LP)
+    end)
+    
+    if success and assetId then
+        -- Применяем изображение как фон
+        local ImageLabel = Main:FindFirstChild("BackgroundImage") or Instance.new("ImageLabel", Main)
+        ImageLabel.Name = "BackgroundImage"
+        ImageLabel.Size = UDim2.new(1, 0, 1, 0)
+        ImageLabel.BackgroundTransparency = 1
+        ImageLabel.ZIndex = 0
+        ImageLabel.Image = "rbxasset://" .. assetId
+        ImageLabel.ScaleType = Enum.ScaleType.Stretch
+        
+        print("Фон изменен!")
+    else
+        -- Альтернативный метод через contentprovider
+        warn("Выбор фона через проводник недоступен в Roblox.")
+        warn("Используйте DecalID или ImageID из библиотеки Roblox.")
+        
+        -- Создаем текстовое поле для ввода Asset ID
+        local InputFrame = Instance.new("Frame", ScreenGui)
+        InputFrame.Name = "BackgroundInputFrame"
+        InputFrame.Size = UDim2.new(0, 300, 0, 150)
+        InputFrame.Position = UDim2.new(0.5, -150, 0.5, -75)
+        InputFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        Instance.new("UICorner", InputFrame)
+        
+        local TitleText = Instance.new("TextLabel", InputFrame)
+        TitleText.Size = UDim2.new(1, 0, 0, 40)
+        TitleText.Text = "Введите Asset ID фона"
+        TitleText.TextColor3 = Color3.fromRGB(255, 255, 255)
+        TitleText.Font = Enum.Font.GothamBold
+        TitleText.TextSize = 14
+        TitleText.BackgroundTransparency = 1
+        
+        local AssetInput = Instance.new("TextBox", InputFrame)
+        AssetInput.Size = UDim2.new(0.9, 0, 0, 35)
+        AssetInput.Position = UDim2.new(0.05, 0, 0, 45)
+        AssetInput.PlaceholderText = "Например: 123456789"
+        AssetInput.Text = ""
+        AssetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+        AssetInput.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+        AssetInput.Font = Enum.Font.Gotham
+        AssetInput.TextSize = 12
+        Instance.new("UICorner", AssetInput)
+        
+        local ApplyBtn = Instance.new("TextButton", InputFrame)
+        ApplyBtn.Size = UDim2.new(0.4, 0, 0, 30)
+        ApplyBtn.Position = UDim2.new(0.05, 0, 0, 95)
+        ApplyBtn.Text = "Применить"
+        ApplyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        ApplyBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 0)
+        ApplyBtn.Font = Enum.Font.GothamBold
+        ApplyBtn.TextSize = 12
+        Instance.new("UICorner", ApplyBtn)
+        
+        ApplyBtn.MouseButton1Click:Connect(function()
+            local assetId = AssetInput.Text
+            if assetId and assetId ~= "" then
+                local ImageLabel = Main:FindFirstChild("BackgroundImage") or Instance.new("ImageLabel", Main)
+                ImageLabel.Name = "BackgroundImage"
+                ImageLabel.Size = UDim2.new(1, 0, 1, 0)
+                ImageLabel.BackgroundTransparency = 1
+                ImageLabel.ZIndex = 0
+                ImageLabel.Image = "rbxassetid://" .. assetId
+                ImageLabel.ScaleType = Enum.ScaleType.Stretch
+                
+                print("Фон изменен на Asset ID: " .. assetId)
+                InputFrame:Destroy()
+            end
+        end)
+        
+        local CancelBtn = Instance.new("TextButton", InputFrame)
+        CancelBtn.Size = UDim2.new(0.4, 0, 0, 30)
+        CancelBtn.Position = UDim2.new(0.55, 0, 0, 95)
+        CancelBtn.Text = "Отмена"
+        CancelBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        CancelBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+        CancelBtn.Font = Enum.Font.GothamBold
+        CancelBtn.TextSize = 12
+        Instance.new("UICorner", CancelBtn)
+        
+        CancelBtn.MouseButton1Click:Connect(function()
+            InputFrame:Destroy()
+        end)
+    end
+end)
+
+-- [БЛОК 5: ГОРЯЧИЕ КЛАВИШИ]
+UIS.InputBegan:Connect(function(input, g)
+    if g and input.KeyCode ~= Enum.KeyCode.RightControl then return end
+    if input.KeyCode == Enum.KeyCode.U then OpenESPMenu() end
+    if input.KeyCode == Enum.KeyCode.N then ToggleNoclip() end
+    if input.KeyCode == Enum.KeyCode.Y then ToggleSafes() end
+    if input.KeyCode == Enum.KeyCode.P then if LP.Character then LP.Character.HumanoidRootPart.CFrame = CFrame.new(-45, 18, 50) end end
+    if input.KeyCode == Enum.KeyCode.X then if Mouse.Target then Mouse.Target:Destroy() end end
+    if input.KeyCode == Enum.KeyCode.Z then DoFreeze() end
+    if input.KeyCode == Enum.KeyCode.E then ToggleCarFly() end
+    if input.KeyCode == Enum.KeyCode.R then TogglePlayerFly() end -- НОВОЕ: Кейбинд для полета игрока
+    if input.KeyCode == Enum.KeyCode.RightControl then Main.Visible = not Main.Visible end
+    if input.KeyCode == Enum.KeyCode.RightAlt then OpenPlayerList() end
+    if state.espMenuOpen then
+        local menu = ScreenGui:FindFirstChild("ESPMenuFrame")
+        if input.KeyCode == Enum.KeyCode.One then
+            state.espNames = not state.espNames
+            if menu then menu.Btn1.Text = "1. ИМЕНА " .. (state.espNames and "[ВКЛ]" or "[ВЫКЛ]") end
+            if menu then menu.Btn1.BackgroundColor3 = state.espNames and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50) end
+        elseif input.KeyCode == Enum.KeyCode.Two then
+            state.espDist = not state.espDist
+            if menu then menu.Btn2.Text = "2. ДИСТАНЦИЯ " .. (state.espDist and "[ВКЛ]" or "[ВЫКЛ]") end
+            if menu then menu.Btn2.BackgroundColor3 = state.espDist and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50) end
+        elseif input.KeyCode == Enum.KeyCode.Three then
+            state.espBoxes = not state.espBoxes
+            if menu then menu.Btn3.Text = "3. КВАДРАТЫ " .. (state.espBoxes and "[ВКЛ]" or "[ВЫКЛ]") end
+            if menu then menu.Btn3.BackgroundColor3 = state.espBoxes and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(50, 50, 50) end
+        end
+    end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+        if LP.Character then LP.Character.HumanoidRootPart.CFrame = Mouse.Hit * CFrame.new(0, 3, 0) end
+    end
+end)
+
+-- [БЛОК 6: ДВИЖОК]
+local lastESPUpdate = 0
+RS.Heartbeat:Connect(function()
+    if tick() - lastESPUpdate > 0.1 then -- Оптимизация 10 FPS для ESP
+        lastESPUpdate = tick()
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LP and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                local char = p.Character
+                local hrp = char.HumanoidRootPart
+                local pos, onScreen = workspace.CurrentCamera:WorldToViewportPoint(hrp.Position)
+                local folder = ScreenGui:FindFirstChild("ESP_" .. p.Name) or Instance.new("Folder", ScreenGui)
+                folder.Name = "ESP_" .. p.Name
+
+                if onScreen and (state.espNames or state.espDist or state.espBoxes) then
+                    local label = folder:FindFirstChild("Text") or Instance.new("TextLabel", folder)
+                    label.Name = "Text"; label.BackgroundTransparency = 1; label.Size = UDim2.new(0, 200, 0, 20); label.Position = UDim2.new(0, pos.X - 100, 0, pos.Y - 60); label.TextColor3 = Color3.new(1, 1, 1); label.Font = Enum.Font.GothamBold; label.TextSize = 13
+                    local t = ""; if state.espNames then t = p.Name end
+                    if state.espDist then t = t .. (t ~= "" and " | " or "") .. math.floor((LP.Character.HumanoidRootPart.Position - hrp.Position).Magnitude) .. "m" end
+                    label.Text = t; label.Visible = (t ~= "")
+                    
+                    if state.espBoxes then
+                        local b = char:FindFirstChild("ESPBox") or Instance.new("Highlight", char)
+                        b.Name = "ESPBox"; b.FillTransparency = 1; b.OutlineColor = Color3.new(1, 1, 1); b.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    else
+                        if char:FindFirstChild("ESPBox") then char.ESPBox:Destroy() end
+                    end
+                else
+                    folder:ClearAllChildren()
+                    if char:FindFirstChild("ESPBox") then char.ESPBox:Destroy() end
+                end
+            end
+        end
+    end
+end)
+
+RS.Stepped:Connect(function()
+    if state.noclip and LP.Character then
+        for _, v in pairs(LP.Character:GetDescendants()) do if v:IsA("BasePart") then v.CanCollide = false end end
+    end
+end)
+
+print("!!! MIMIC HUB: ENGINE v6.4 FIXED & READY !!!")
